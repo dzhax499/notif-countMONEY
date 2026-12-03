@@ -292,4 +292,83 @@ describe('FinanceService with SQLite', () => {
 
     db.close();
   });
+
+  it('supports Message487 (F-Droid) webhook schema, test event, and accepted ACK', async () => {
+    const db = new FinanceDatabase(':memory:');
+    const service = new FinanceService(db, 'Asia/Jakarta');
+    service.setCurrentBalance(300_000);
+
+    // 1. Event test koneksi dari Message487
+    const testReq = Readable.from([
+      Buffer.from(
+        JSON.stringify({
+          schema_version: 1,
+          event_id: 'm487-test-001',
+          message_type: 'test',
+          text: 'Synthetic connection test',
+        }),
+        'utf-8'
+      ),
+    ]) as unknown as IncomingMessage;
+    testReq.headers = {
+      'content-type': 'application/json',
+      authorization: 'Bearer token-rahasia',
+    };
+
+    const extractedTest = await extractMacroDroidPayload(
+      testReq,
+      new URL('http://localhost:3000/webhook/macrodroid')
+    );
+    const resTest = await processMacroDroidWebhook({
+      payload: extractedTest.payload,
+      providedSecret: extractedTest.providedSecret,
+      config: { webhookSecret: 'token-rahasia', notifyUnparsedEmail: false },
+      financeService: service,
+    });
+    assert.equal(resTest.httpStatus, 200);
+    assert.equal(resTest.body.status, 'accepted');
+    assert.equal(resTest.body.event_id, 'm487-test-001');
+    assert.equal(resTest.body.ignored, true);
+
+    // 2. Event notifikasi transaksi SeaBank asli dari Message487
+    const notifIso = '2026-12-03T11:30:00.000Z';
+    const notifReq = Readable.from([
+      Buffer.from(
+        JSON.stringify({
+          schema_version: 1,
+          event_id: 'm487-tx-001',
+          message_type: 'notification',
+          occurred_at: notifIso,
+          source: 'id.co.seabank.android',
+          source_name: 'SeaBank',
+          title: 'Transfer Diterima',
+          text: 'Kamu menerima 100.000 dari BUDI SANTOSO.',
+        }),
+        'utf-8'
+      ),
+    ]) as unknown as IncomingMessage;
+    notifReq.headers = {
+      'content-type': 'application/json',
+      authorization: 'Bearer token-rahasia',
+    };
+
+    const extractedNotif = await extractMacroDroidPayload(
+      notifReq,
+      new URL('http://localhost:3000/webhook/macrodroid')
+    );
+    const resNotif = await processMacroDroidWebhook({
+      payload: extractedNotif.payload,
+      providedSecret: extractedNotif.providedSecret,
+      config: { webhookSecret: 'token-rahasia', notifyUnparsedEmail: false },
+      financeService: service,
+    });
+    assert.equal(resNotif.httpStatus, 200);
+    assert.equal(resNotif.body.status, 'accepted');
+    assert.equal(resNotif.body.event_id, 'm487-tx-001');
+    assert.equal(resNotif.body.recorded, true);
+    assert.equal(resNotif.body.transaction?.occurredAt, notifIso);
+    assert.equal(service.getCurrentBalance(), 400_000);
+
+    db.close();
+  });
 });

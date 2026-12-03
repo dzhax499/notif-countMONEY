@@ -45,6 +45,8 @@ export interface MacroDroidPayload {
   text?: string;
   bigText?: string;
   id?: string;
+  eventId?: string;
+  messageType?: string;
   secret?: string;
   receivedAt?: string;
 }
@@ -53,6 +55,8 @@ export interface WebhookProcessResult {
   httpStatus: number;
   body: {
     ok: boolean;
+    status?: 'accepted';
+    event_id?: string;
     recorded?: boolean;
     duplicated?: boolean;
     ignored?: boolean;
@@ -93,6 +97,23 @@ export async function processMacroDroidWebhook(params: {
     }
   }
 
+  const ackFields = payload.eventId
+    ? { status: 'accepted' as const, event_id: payload.eventId }
+    : {};
+
+  // 1b. Tangani event test koneksi dari Message487 (F-Droid)
+  if (payload.messageType?.toLowerCase() === 'test') {
+    return {
+      httpStatus: 200,
+      body: {
+        ok: true,
+        ...ackFields,
+        ignored: true,
+        reason: 'Test koneksi Message487 berhasil diterima.',
+      },
+    };
+  }
+
   // 2. Cek apakah sumber MacroDroid sedang ON di pengaturan (/sumber)
   const sourceSettings = financeService.getSourceSettings();
   if (!sourceSettings.macrodroidEnabled) {
@@ -100,6 +121,7 @@ export async function processMacroDroidWebhook(params: {
       httpStatus: 200,
       body: {
         ok: true,
+        ...ackFields,
         skipped: true,
         reason: 'Sumber MacroDroid sedang NONAKTIF (OFF). Aktifkan lewat perintah /sumber di Telegram.',
       },
@@ -184,6 +206,7 @@ export async function processMacroDroidWebhook(params: {
       httpStatus: 200,
       body: {
         ok: true,
+        ...ackFields,
         recorded: !duplicated,
         duplicated,
         transaction,
@@ -197,6 +220,7 @@ export async function processMacroDroidWebhook(params: {
       httpStatus: 200,
       body: {
         ok: true,
+        ...ackFields,
         ignored: true,
         reason: parsed.reason,
       },
@@ -371,13 +395,20 @@ export async function extractMacroDroidPayload(
 
   const providedSecret = headerSecret || pick('secret', 'token', 'key') || null;
 
+  const eventId = pick('event_id', 'eventId');
+
   return {
     payload: {
       title: pick('title', 'subject', 'not_title'),
-      text: pick('text', 'body', 'message', 'not_text', 'q'),
+      text: pick('text', 'content', 'body', 'message', 'not_text', 'q'),
       bigText: pick('bigText', 'big_text', 'subText', 'not_sub_text'),
-      id: pick('id', 'notification_id') || headerRelayId || undefined,
-      receivedAt: pick('receivedAt', 'received_at', 'timestamp') || headerRelayReceivedAt || undefined,
+      id: pick('id', 'notification_id') || eventId || headerRelayId || undefined,
+      eventId: eventId || undefined,
+      messageType: pick('message_type', 'messageType'),
+      receivedAt:
+        pick('occurred_at', 'occurredAt', 'receivedAt', 'received_at', 'timestamp') ||
+        headerRelayReceivedAt ||
+        undefined,
       secret: providedSecret ?? undefined,
     },
     providedSecret,

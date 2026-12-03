@@ -369,10 +369,18 @@ export default {
         );
       }
 
-      // Balas HTTP 200 ke MacroDroid agar HP tidak gagal/retry sia-sia saat VPS sedang cooldown
+      // Jika pengirim adalah Message487 (mengirim event_id), sertakan ACK {"status":"accepted","event_id":"..."}
+      let message487EventId = null;
+      if (rawBody) {
+        const evMatch = rawBody.match(/"event_id"\s*:\s*"([^"]+)"/);
+        if (evMatch?.[1]) message487EventId = evMatch[1];
+      }
+
+      // Balas HTTP 200 agar MacroDroid / Message487 tidak retry sia-sia saat VPS sedang cooldown
       return jsonResponse(
         {
           ok: true,
+          ...(message487EventId ? { status: 'accepted', event_id: message487EventId } : {}),
           queued: true,
           relayId,
           receivedAt,
