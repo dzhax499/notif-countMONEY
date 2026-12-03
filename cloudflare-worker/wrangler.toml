@@ -1,0 +1,20 @@
+name = "notif-countmoney-relay"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[triggers]
+# Cek & kirim ulang antrean setiap 2 menit (hanya ~720 KV list/hari, sangat aman di Free Tier)
+crons = ["*/2 * * * *"]
+
+[vars]
+# Ganti dengan URL publik VPS InstaBox / server bot kamu (tanpa garis miring di akhir)
+TARGET_BASE_URL = "https://3000-your-instabox-id.instabox.tech"
+UPSTREAM_TIMEOUT_MS = "12000"
+
+# Opsional: buat KV Namespace di Cloudflare lalu isi id-nya di bawah
+# [[kv_namespaces]]
+# binding = "WEBHOOK_QUEUE"
+# id = "ISI_ID_KV_NAMESPACE_KAMU"
+
+# Opsional: jika bot memakai WEBHOOK_SECRET, jalankan:
+# wrangler secret put WEBHOOK_SECRET

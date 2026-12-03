@@ -137,6 +137,7 @@ Jika email Gmail SeaBank tidak masuk untuk transaksi di bawah Rp 100.000, Anda b
        ```
      *(Tip lebih stabil: gunakan tab **Query Params** untuk `title=[not_title]`, `text=[not_text]`, `bigText=[not_sub_text]` dengan URL-encode aktif, centang **Block next actions until complete**, naikkan **Timeout** ke 30 detik, dan simpan **HTTP return code** ke variabel integer `http_code` untuk auto-retry jika `http_code != 200`.)*
 5. Simpan Macro tersebut, lalu ketik **`/sumber`** di chat Bot Telegram Anda untuk mengatur tombol ON/OFF (**MacroDroid ON**, **Gmail ON/OFF**, atau **Keduanya**).
+6. **Opsional — Anti Cooldown VPS (Cloudflare Worker Relay + Antrean KV):** Jika bot di-host di VPS gratis yang punya *cooldown* berkala (seperti InstaBox *8-hour max-run*), pasang Worker relay di folder [`cloudflare-worker/`](./cloudflare-worker/README.md) agar notifikasi MacroDroid otomatis ditampung di Cloudflare KV dan dikirim ulang begitu VPS bangun kembali.
 
 ---
 

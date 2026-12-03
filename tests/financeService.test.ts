@@ -233,4 +233,63 @@ describe('FinanceService with SQLite', () => {
     assert.equal(tracker.getRecent(10).length, 2);
     assert.equal(tracker.getLatest()?.outcome, 'duplicated');
   });
+
+  it('preserves original timestamp and deduplicates replayed Cloudflare relay headers', async () => {
+    const db = new FinanceDatabase(':memory:');
+    const service = new FinanceService(db, 'Asia/Jakarta');
+    service.setCurrentBalance(500_000);
+
+    const originalIso = '2026-11-28T14:10:00.000Z';
+    const makeReq = () => {
+      const req = Readable.from([
+        Buffer.from(
+          JSON.stringify({
+            title: 'Pembayaran QRIS berhasil',
+            text: 'Pembayaran QRIS untuk KOPI KENANGAN sebesar 25.000 telah berhasil.',
+          }),
+          'utf-8'
+        ),
+      ]) as unknown as IncomingMessage;
+      req.headers = {
+        'content-type': 'application/json',
+        'x-relay-id': 'cf-relay-001',
+        'x-relay-received-at': originalIso,
+      };
+      return req;
+    };
+
+    const firstExtract = await extractMacroDroidPayload(
+      makeReq(),
+      new URL('http://localhost:3000/webhook/macrodroid')
+    );
+    const first = await processMacroDroidWebhook({
+      payload: firstExtract.payload,
+      providedSecret: firstExtract.providedSecret,
+      config: { webhookSecret: undefined, notifyUnparsedEmail: false },
+      financeService: service,
+    });
+
+    assert.equal(first.httpStatus, 200);
+    assert.equal(first.body.recorded, true);
+    assert.equal(first.body.transaction?.occurredAt, originalIso);
+    assert.equal(service.getCurrentBalance(), 475_000);
+
+    // Replay dengan X-Relay-Id sama tidak boleh mencatat ulang
+    const secondExtract = await extractMacroDroidPayload(
+      makeReq(),
+      new URL('http://localhost:3000/webhook/macrodroid')
+    );
+    const second = await processMacroDroidWebhook({
+      payload: secondExtract.payload,
+      providedSecret: secondExtract.providedSecret,
+      config: { webhookSecret: undefined, notifyUnparsedEmail: false },
+      financeService: service,
+    });
+
+    assert.equal(second.httpStatus, 200);
+    assert.equal(second.body.duplicated, true);
+    assert.equal(service.getCurrentBalance(), 475_000);
+
+    db.close();
+  });
 });

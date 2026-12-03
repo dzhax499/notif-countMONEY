@@ -46,6 +46,7 @@ export interface MacroDroidPayload {
   bigText?: string;
   id?: string;
   secret?: string;
+  receivedAt?: string;
 }
 
 export interface WebhookProcessResult {
@@ -144,16 +145,21 @@ export async function processMacroDroidWebhook(params: {
   }
 
   // 3. Parse sebagai Push Notification SeaBank
+  const parsedReceivedAt = payload.receivedAt ? new Date(payload.receivedAt) : null;
+  const effectiveDate =
+    parsedReceivedAt && !Number.isNaN(parsedReceivedAt.getTime()) ? parsedReceivedAt : new Date();
+
   const parsed = parseSeaBankPushNotification({
     title,
     text,
     bigText,
+    date: effectiveDate,
   });
 
   if (parsed.matched && parsed.transaction) {
     const txData = parsed.transaction;
     // Dedup bucket 15 detik: cukup mencegah double-banner Android (1-3 detik) tanpa memblokir 2 transaksi asli berdekatan
-    const bucket = Math.floor(Date.now() / 15_000);
+    const bucket = Math.floor(effectiveDate.getTime() / 15_000);
     const hashInput = `${bucket}|${txData.type}|${txData.amount}|${txData.reference ?? ''}|${txData.counterparty ?? ''}|${combinedText}`;
     const autoHash = crypto.createHash('sha1').update(hashInput).digest('hex').slice(0, 16);
     const externalId = payload.id?.trim() ? `md-${payload.id.trim()}` : `md-${autoHash}`;
@@ -360,6 +366,9 @@ export async function extractMacroDroidPayload(
     (req.headers['x-webhook-secret'] as string | undefined) ||
     (req.headers.authorization?.replace(/^Bearer\s+/i, '') ?? '');
 
+  const headerRelayId = (req.headers['x-relay-id'] as string | undefined)?.trim();
+  const headerRelayReceivedAt = (req.headers['x-relay-received-at'] as string | undefined)?.trim();
+
   const providedSecret = headerSecret || pick('secret', 'token', 'key') || null;
 
   return {
@@ -367,7 +376,8 @@ export async function extractMacroDroidPayload(
       title: pick('title', 'subject', 'not_title'),
       text: pick('text', 'body', 'message', 'not_text', 'q'),
       bigText: pick('bigText', 'big_text', 'subText', 'not_sub_text'),
-      id: pick('id', 'notification_id'),
+      id: pick('id', 'notification_id') || headerRelayId || undefined,
+      receivedAt: pick('receivedAt', 'received_at', 'timestamp') || headerRelayReceivedAt || undefined,
       secret: providedSecret ?? undefined,
     },
     providedSecret,
