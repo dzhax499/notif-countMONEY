@@ -628,6 +628,17 @@ export class TelegramFinanceBot {
     await this.sendMessageToOwner(message);
   }
 
+  async notifyWebhookTest(info: { title?: string; text?: string }): Promise<void> {
+    const label = info.title?.trim() || 'SeaBridge';
+    const detail = info.text?.trim();
+    const lines = [
+      `✅ Tes koneksi (${label}) berhasil diterima!`,
+      ...(detail ? [`• Pesan: ${detail}`] : []),
+      '• Status: Webhook aktif & siap menerima notifikasi SeaBank.',
+    ];
+    await this.sendMessageToOwner(lines.join('\n'));
+  }
+
   async start(): Promise<void> {
     await this.bot.api.setMyCommands([
       { command: 'rekap', description: 'Rekap uang masuk, keluar & saldo hari ini' },

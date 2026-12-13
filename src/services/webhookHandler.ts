@@ -80,8 +80,17 @@ export async function processMacroDroidWebhook(params: {
     reason: string;
     snippet: string;
   }) => Promise<void>;
+  onTestConnection?: (info: { title: string; text: string }) => Promise<void>;
 }): Promise<WebhookProcessResult> {
-  const { payload, providedSecret, config, financeService, onNewTransaction, onUnparsedNotification } = params;
+  const {
+    payload,
+    providedSecret,
+    config,
+    financeService,
+    onNewTransaction,
+    onUnparsedNotification,
+    onTestConnection,
+  } = params;
 
   // 1. Validasi WEBHOOK_SECRET jika diset di .env
   if (config.webhookSecret) {
@@ -101,15 +110,21 @@ export async function processMacroDroidWebhook(params: {
     ? { status: 'accepted' as const, event_id: payload.eventId }
     : {};
 
-  // 1b. Tangani event test koneksi dari Message487 (F-Droid)
+  // 1b. Tangani event test koneksi dari SeaBridge / Message487 (F-Droid)
   if (payload.messageType?.toLowerCase() === 'test') {
+    if (onTestConnection) {
+      await onTestConnection({
+        title: (payload.title ?? '').trim() || 'SeaBridge',
+        text: (payload.text ?? '').trim(),
+      });
+    }
     return {
       httpStatus: 200,
       body: {
         ok: true,
         ...ackFields,
         ignored: true,
-        reason: 'Test koneksi Message487 berhasil diterima.',
+        reason: 'Test koneksi berhasil diterima.',
       },
     };
   }

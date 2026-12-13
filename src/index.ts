@@ -90,6 +90,9 @@ async function main(): Promise<void> {
             console.warn(`[MacroDroid] Notifikasi gagal di-parse: "${info.subject}" (${info.reason})`);
             await telegramBot.notifyUnparsedEmail(info, 'macrodroid');
           },
+          onTestConnection: async (info) => {
+            await telegramBot.notifyWebhookTest(info);
+          },
         });
 
         const outcome: WebhookLogEntry['outcome'] =
